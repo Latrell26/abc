@@ -108,7 +108,21 @@ export function StepProgress({
           body: JSON.stringify({ domain: targetDomain }),
         });
         if (!res.ok) {
-          throw new Error(`Audit request failed: HTTP ${res.status}`);
+          // Prefer the API's own explanation (e.g. "No pages discovered
+          // for audit.") over a bare status code so the failure screen
+          // says something actionable.
+          let detail = "";
+          try {
+            const errorBody = (await res.json()) as { error?: unknown };
+            if (typeof errorBody?.error === "string") detail = errorBody.error;
+          } catch {
+            // Non-JSON error body — fall back to the status code alone.
+          }
+          throw new Error(
+            detail
+              ? `Audit request failed: ${detail} (HTTP ${res.status})`
+              : `Audit request failed: HTTP ${res.status}`
+          );
         }
         const data = (await res.json()) as ApiAuditResponse;
         if (!data.success) throw new Error("Audit returned an error");

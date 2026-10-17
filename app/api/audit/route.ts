@@ -337,7 +337,7 @@ export async function POST(req: Request) {
     let pageUrls: string[] = [];
     let discovery: "manual" | "sitemap" | "robotsSitemap" | "fallback" = "fallback";
 
-    if (manualUrls && Array.isArray(manualUrls)) {
+    if (Array.isArray(manualUrls) && manualUrls.length > 0) {
       // Validate all manual URLs share same registrable domain
       for (const url of manualUrls) {
         if (!isSameRegistrableDomain(url, domainEtld)) {
@@ -354,7 +354,12 @@ export async function POST(req: Request) {
         .map((u: string) => normalizeUrl(u))
         .filter((u: string) => isSameRegistrableDomain(u, domainEtld));
       discovery = "manual";
-    } else {
+    }
+
+    // Automatic discovery also runs when manual entry yielded no usable
+    // URLs (empty list, or all rejected by the filter above) — an empty
+    // page set must never fall through as a bare 400.
+    if (pageUrls.length === 0) {
       // Automatic page discovery
       // 1. Try sitemap.xml
       const sitemapUrls = await fetchSitemapUrls(domainEtld);
@@ -391,6 +396,7 @@ export async function POST(req: Request) {
         // 3. Fallback: single page audit of submitted domain
         if (!pageUrls.length) {
           pageUrls = [domainUrl];
+          discovery = "fallback";
         }
       }
     }
