@@ -8,10 +8,10 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
 
-  /* Brand */
-  --color-primary: #059669;
+  /* Brand — #047857 on white is 5.48:1 (WCAG AA compliant) */
+  --color-primary: #047857;
   --color-primary-foreground: #ffffff;
-  --color-primary-hover: #047857;
+  --color-primary-hover: #065f46;
 
   /* Surfaces */
   --color-background: #ffffff;

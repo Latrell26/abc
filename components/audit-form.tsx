@@ -74,7 +74,7 @@ export function AuditForm() {
       onSubmit={handleSubmit}
       className="w-full"
       noValidate
-      aria-describedby={error ? "url-error" : undefined}
+      aria-describedby={error ? "url-error" : domainError ? "domain-error" : undefined}
     >
       <div className="flex w-full flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">
@@ -96,7 +96,7 @@ export function AuditForm() {
               if (domainError) setDomainError(null);
             }}
             placeholder="https://example.com"
-            aria-invalid={error ? true : undefined}
+            aria-invalid={error || domainError ? true : undefined}
             aria-describedby={
               error
                 ? "url-error"

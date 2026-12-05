@@ -26,23 +26,22 @@ export function ChatActionButton({
   const reducedMotion = useReducedMotion();
   const [state, setState] = useState<ButtonState>("idle");
 
-  const guardRef = useRef(0);
-  const isInFlight = () => {
-    guardRef.current += 1;
-    return guardRef.current > 1;
-  };
+  const guardRef = useRef(false);
 
   const handleClick = useCallback(async (e: React.MouseEvent) => {
-    if (isInFlight() || reducedMotion && state !== "idle") return;
+    if (guardRef.current || state !== "idle") return;
     e.preventDefault();
-
+    guardRef.current = true;
     setState("loading");
 
     try {
-      await onAction();
-      setState("success");
+      const result = await onAction();
+      setState(result?.success === false ? "error" : "success");
     } catch {
       setState("error");
+    } finally {
+      guardRef.current = false;
+      setTimeout(() => setState("idle"), reducedMotion ? 400 : 800);
     }
   }, [onAction, reducedMotion, state]);
 
@@ -56,7 +55,7 @@ export function ChatActionButton({
       type="button"
       disabled={disabled || state !== "idle"}
       onClick={handleClick}
-      className="relative inline-flex items-center rounded-lg border border-border bg-primary text-primary-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-ring/50 hover:bg-primary/80 disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150"
+      className="relative inline-flex items-center rounded-lg border border-border bg-primary text-primary-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background hover:bg-primary-hover disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150"
       aria-busy={state !== "idle"}
       aria-label={state === "loading" ? "Sending…" : getLabel()}
     >

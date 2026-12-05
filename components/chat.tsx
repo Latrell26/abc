@@ -451,7 +451,7 @@ export function Chat({ audit: auditProp }: { audit?: AuditResult | null }) {
         <div
           role="log"
           aria-label="Conversation"
-          aria-live="polite"
+          aria-live="off"
           ref={scrollRef}
           onScroll={handleScroll}
           data-chat-scroll
