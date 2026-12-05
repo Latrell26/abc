@@ -19,6 +19,7 @@ export default async function AuditLoadingPage({
   searchParams: Promise<{ url?: string }>;
 }) {
   const { url } = await searchParams;
+  console.log('🔍 [AuditLoading] url from searchParams:', url);
 
   return (
     <div className="flex flex-col items-start gap-6">

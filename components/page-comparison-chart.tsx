@@ -28,7 +28,7 @@ export const METRIC_LABELS: Record<ComparePagesMetric, string> = {
   canonicalTag: "Canonical tag issues",
 };
 
-function shortUrl(url: string): string {
+export function shortUrl(url: string): string {
   try {
     const parsed = new URL(url);
     const path =

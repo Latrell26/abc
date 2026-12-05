@@ -2,6 +2,13 @@ import "@testing-library/jest-dom";
 import { vi } from "vitest";
 import React from "react";
 
+class ResizeObserver {
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+}
+Object.defineProperty(window, "ResizeObserver", { value: ResizeObserver, writable: true });
+
 vi.mock("next/navigation", () => ({
   useRouter: vi.fn(() => ({
     push: vi.fn(),

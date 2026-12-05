@@ -35,6 +35,8 @@ const ERROR_PSI_METRICS = [
   { id: "cls", label: "Cumulative Layout Shift", value: "Error", score: 0 },
 ];
 
+type CheckStatus = "pass" | "fail" | "partial";
+
 // Helpers
 
 function getETLDPlus1(url: string): string {
@@ -62,6 +64,11 @@ function normalizeUrl(url: string): string {
   return /^[a-z]+:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
+/** Trailing-slash-insensitive form, used for comparing URLs. */
+function stripTrailingSlash(url: string): string {
+  return url.replace(/\/$/, "");
+}
+
 /** Depth of a URL path — shallower pages (homepage, section fronts) first. */
 function pathDepth(url: string): number {
   try {
@@ -83,68 +90,83 @@ function prioritizeShallowUrls(urls: string[], domainEtld: string): string[] {
     .slice(0, MAX_PAGES);
 }
 
-// Sitemap fetching (sync/await, not generator)
+// Sitemap discovery
 
-async function fetchSitemapUrls(domain: string): Promise<string[]> {
-  const hostname = domain.replace(/^https?:\/\//i, "").replace(/\/$/, "");
-  const protocols = ["https:", "http:"];
-
-  for (const protocol of protocols) {
-    try {
-      const sitemapUrl = `${protocol}//${hostname}/sitemap.xml`;
-      const res = await fetch(sitemapUrl, {
-        headers: { "User-Agent": "Mozilla/5.0" },
-        signal: AbortSignal.timeout(12000),
-      });
-
-      if (!res.ok) continue;
-
-      const xml = await res.text();
-      const urls: string[] = [];
-      const urlMatches = xml.match(/<loc>(.*?)<\/loc>/g);
-      if (urlMatches) {
-        for (const match of urlMatches) {
-          const url = match.replace(/<[^>]+>/g, "").trim();
-          if (url.startsWith("http")) {
-            urls.push(url);
-          }
-        }
-      }
-
-      if (urls.length > 0) return urls;
-    } catch {
-      continue;
-    }
-  }
-
-  return [];
-}
-
-async function fetchRobotsSitemap(domain: string): Promise<string | null> {
-  const hostname = domain.replace(/^https?:\/\//i, "").replace(/\/$/, "");
-
+async function fetchText(url: string): Promise<string | null> {
   try {
-    const robotsUrl = `https://${hostname}/robots.txt`;
-    const res = await fetch(robotsUrl, {
+    const res = await fetch(url, {
       headers: { "User-Agent": "Mozilla/5.0" },
       signal: AbortSignal.timeout(12000),
     });
-
     if (!res.ok) return null;
-
-    const xml = await res.text();
-    const sitemapMatch = xml.match(/Sitemap:(https?:\/\/[^\s]+)/i);
-    if (sitemapMatch) {
-      return sitemapMatch[1].trim();
-    }
+    return await res.text();
   } catch {
-    // continue to fallback
+    return null;
   }
-
-  return null;
 }
 
-// Single-page page audit (returns result object, not generator)
+function extractLocs(xml: string): string[] {
+  const matches = xml.match(/<(?:\w+:)?loc\b[^>]*>[\s\S]*?<\/(?:\w+:)?loc>/gi);
+  if (!matches) return [];
+  return matches
+    .map((m) =>
+      m
+        .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+        .replace(/<[^>]+>/g, "")
+        .trim()
+    )
+    .filter((u) => u.startsWith("http"));
+}
+
+/**
+ * Reads a sitemap. If it's a sitemap index (common on WordPress/Yoast),
+ * follows up to 3 child sitemaps and returns the actual page URLs.
+ */
+async function collectSitemapUrls(sitemapUrl: string): Promise<string[]> {
+  const xml = await fetchText(sitemapUrl);
+  if (!xml) return [];
+
+  const locs = extractLocs(xml);
+
+  if (/<(?:\w+:)?sitemapindex/i.test(xml)) {
+    const children = locs.slice(0, 3);
+    const childResults = await Promise.all(
+      children.map(async (childUrl) => {
+        const childXml = await fetchText(childUrl);
+        return childXml ? extractLocs(childXml) : [];
+      })
+    );
+    return childResults.flat().filter((u) => !/\.xml(\?.*)?$/i.test(u));
+  }
+
+  return locs.filter((u) => !/\.xml(\?.*)?$/i.test(u));
+}
+
+async function fetchRobotsSitemap(origin: string): Promise<string | null> {
+  const txt = await fetchText(`${origin}/robots.txt`);
+  if (!txt) return null;
+  const match = txt.match(/^\s*Sitemap:\s*(https?:\/\/\S+)/im);
+  return match ? match[1].trim() : null;
+}
+
+async function discoverSitemapUrls(
+  origin: string
+): Promise<{ urls: string[]; source: "sitemap" | "robotsSitemap" | null }> {
+  // 1. /sitemap.xml
+  const direct = await collectSitemapUrls(`${origin}/sitemap.xml`);
+  if (direct.length > 0) return { urls: direct, source: "sitemap" };
+
+  // 2. Sitemap directive in robots.txt
+  const robotsSitemap = await fetchRobotsSitemap(origin);
+  if (robotsSitemap) {
+    const fromRobots = await collectSitemapUrls(robotsSitemap);
+    if (fromRobots.length > 0) return { urls: fromRobots, source: "robotsSitemap" };
+  }
+
+  return { urls: [], source: null };
+}
+
+// Single-page audit
 
 async function auditSinglePage(
   url: string,
@@ -160,15 +182,15 @@ async function auditSinglePage(
   url: string;
   status: "success" | "failed";
   checks?: {
-    titleTag?: { status: "pass" | "fail" | "partial"; verdict: string };
-    metaDescription?: { status: "pass" | "fail" | "partial"; verdict: string };
+    titleTag?: { status: CheckStatus; verdict: string };
+    metaDescription?: { status: CheckStatus; verdict: string };
     headingStructure?: {
-      status: "pass" | "fail" | "partial";
+      status: CheckStatus;
       verdict: string;
       h1Count: number;
     };
-    altText?: { status: "pass" | "fail" | "partial"; verdict: string };
-    canonicalTag?: { status: "pass" | "fail" | "partial"; verdict: string };
+    altText?: { status: CheckStatus; verdict: string };
+    canonicalTag?: { status: CheckStatus; verdict: string };
   };
   pageSpeedScore: number;
   overallScore: number;
@@ -186,22 +208,19 @@ async function auditSinglePage(
       status: "failed",
       pageSpeedScore: -1,
       overallScore: -1,
-      psiMetrics: [
-        { id: "fcp", label: "First Contentful Paint", value: "Error", score: 0 },
-        { id: "lcp", label: "Largest Contentful Paint", value: "Error", score: 0 },
-        { id: "tbt", label: "Total Blocking Time", value: "Error", score: 0 },
-        { id: "cls", label: "Cumulative Layout Shift", value: "Error", score: 0 },
-      ],
+      psiMetrics: ERROR_PSI_METRICS.map((m) => ({ ...m })),
       error: htmlResult.error ?? "Page fetch failed",
     };
   }
 
-  // 2. Scrape basic checks (simplified)
+  // 2. Scrape basic checks
   const $ = htmlResult.html ? loadCheerio(htmlResult.html) : loadCheerio("<html></html>");
 
   // Title tag
-  const title = $("head > title").first().text() || $("meta[property='og:title']").first().attr("content");
-  let titleStatus: "pass" | "fail" | "partial" = "fail";
+  const title =
+    $("head > title").first().text() ||
+    $("meta[property='og:title']").first().attr("content");
+  let titleStatus: CheckStatus = "fail";
   let titleVerdict = "";
   if (title) {
     titleStatus = "pass";
@@ -212,7 +231,7 @@ async function auditSinglePage(
 
   // Meta description
   const metaDesc = $("meta[name='description']").first().attr("content");
-  let metaStatus: "pass" | "fail" | "partial" = "fail";
+  let metaStatus: CheckStatus = "fail";
   let metaVerdict = "";
   if (metaDesc) {
     metaStatus = "pass";
@@ -223,7 +242,7 @@ async function auditSinglePage(
 
   // Heading structure
   const h1Count = $("h1").length;
-  let headStatus: "pass" | "fail" | "partial" = "fail";
+  let headStatus: CheckStatus = "fail";
   let headVerdict = "";
   if (h1Count === 1) {
     headStatus = "pass";
@@ -236,11 +255,10 @@ async function auditSinglePage(
   }
 
   // Alt text — count images genuinely missing an alt attribute.
-  const images = $("img");
-  const imgCount = images.length;
+  const imgCount = $("img").length;
   const imgsWithAlt = $("img[alt]").length;
   const imgsWithoutAlt = imgCount - imgsWithAlt;
-  let altStatus: "pass" | "fail" | "partial" = "partial";
+  let altStatus: CheckStatus = "partial";
   let altVerdict = "";
   if (imgCount === 0) {
     altStatus = "partial";
@@ -254,8 +272,10 @@ async function auditSinglePage(
   }
 
   // Canonical tag
-  const canonical = $("link[rel='canonical']").first().attr("href") || $("head > link[rel='canonical']").first().attr("href");
-  let canonStatus: "pass" | "fail" | "partial" = "fail";
+  const canonical =
+    $("link[rel='canonical']").first().attr("href") ||
+    $("head > link[rel='canonical']").first().attr("href");
+  let canonStatus: CheckStatus = "fail";
   let canonVerdict = "";
   if (canonical) {
     canonStatus = "pass";
@@ -315,31 +335,51 @@ export async function POST(req: Request) {
       manualUrls: [],
       psiKey: "",
     };
+    let parseError: Error | null = null;
     try {
       const parsed = await req.json();
       if (parsed && typeof parsed === "object") {
         body = { ...body, ...parsed };
       }
-    } catch {
-      // Empty or invalid body - use defaults
+    } catch (err) {
+      parseError = err instanceof Error ? err : new Error("Invalid JSON body");
     }
     const { domain, manualUrls, psiKey } = body;
 
-    if (!domain) {
-      return Response.json({ error: "Domain is required" }, { status: 400 });
+    if (!domain || typeof domain !== "string" || domain.trim() === "") {
+      const message = parseError
+        ? `Invalid request body: ${parseError.message}`
+        : "Domain is required (missing or empty 'domain' field)";
+      return Response.json({ error: message }, { status: 400 });
     }
 
-    // Normalize
-    const domainEtld = getETLDPlus1(domain);
-    const domainUrl = domain.startsWith("http") ? new URL(domain).origin : `https://${domain}`;
+    // Normalize what the user typed
+    const submittedUrl = stripTrailingSlash(normalizeUrl(domain));
+    const domainEtld = getETLDPlus1(submittedUrl.replace(/^https?:\/\//i, ""));
+
+    let origin: string;
+    try {
+      origin = new URL(submittedUrl).origin;
+    } catch {
+      return Response.json({ error: "Invalid domain or URL." }, { status: 400 });
+    }
+    const domainUrl = origin;
+
+    // Manual URLs only count when there's actually something in the array.
+    // An empty array ([]) must fall through to automatic discovery.
+    const cleanManual = Array.isArray(manualUrls)
+      ? manualUrls.filter(
+          (u): u is string => typeof u === "string" && u.trim() !== ""
+        )
+      : [];
 
     // Determine page URLs
     let pageUrls: string[] = [];
     let discovery: "manual" | "sitemap" | "robotsSitemap" | "fallback" = "fallback";
 
-    if (Array.isArray(manualUrls) && manualUrls.length > 0) {
+    if (cleanManual.length > 0) {
       // Validate all manual URLs share same registrable domain
-      for (const url of manualUrls) {
+      for (const url of cleanManual) {
         if (!isSameRegistrableDomain(url, domainEtld)) {
           return Response.json(
             { error: `URL "${url}" is not on the same site.` },
@@ -347,73 +387,45 @@ export async function POST(req: Request) {
           );
         }
       }
-      pageUrls = manualUrls
-        .filter(
-          (u: string) => u && /^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(\/\S*)?$/i.test(u)
-        )
-        .map((u: string) => normalizeUrl(u))
-        .filter((u: string) => isSameRegistrableDomain(u, domainEtld));
-      discovery = "manual";
+      pageUrls = cleanManual
+        .filter((u) => /^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(\/\S*)?$/i.test(u.trim()))
+        .map((u) => normalizeUrl(u))
+        .filter((u) => isSameRegistrableDomain(u, domainEtld));
+      if (pageUrls.length > 0) discovery = "manual";
     }
 
-    // Automatic discovery also runs when manual entry yielded no usable
-    // URLs (empty list, or all rejected by the filter above) — an empty
-    // page set must never fall through as a bare 400.
+    // Automatic discovery runs when no manual URLs were given, or none of
+    // them were usable: sitemap.xml → robots.txt sitemap → submitted URL.
     if (pageUrls.length === 0) {
-      // Automatic page discovery
-      // 1. Try sitemap.xml
-      const sitemapUrls = await fetchSitemapUrls(domainEtld);
-      if (sitemapUrls.length > 0) {
-        pageUrls = prioritizeShallowUrls(sitemapUrls, domainEtld);
-        discovery = "sitemap";
-      } else {
-        // 2. Try robots.txt sitemap directive
-        const robotsSitemap = await fetchRobotsSitemap(domainEtld);
-        if (robotsSitemap) {
-          try {
-            const res = await fetch(robotsSitemap, {
-              headers: { "User-Agent": "Mozilla/5.0" },
-              signal: AbortSignal.timeout(12000),
-            });
-            if (res.ok) {
-              const xml = await res.text();
-              const urls: string[] = [];
-              const urlMatches = xml.match(/<loc>(.*?)<\/loc>/g);
-              if (urlMatches) {
-                for (const match of urlMatches) {
-                  const url = match.replace(/<[^>]+>/g, "").trim();
-                  if (url.startsWith("http")) urls.push(url);
-                }
-              }
-              pageUrls = prioritizeShallowUrls(urls, domainEtld);
-              if (pageUrls.length > 0) discovery = "robotsSitemap";
-            }
-          } catch {
-            // continue to fallback
-          }
-        }
+      const found = await discoverSitemapUrls(origin);
+      if (found.urls.length > 0 && found.source) {
+        pageUrls = prioritizeShallowUrls(found.urls, domainEtld);
+        if (pageUrls.length > 0) discovery = found.source;
+      }
 
-        // 3. Fallback: single page audit of submitted domain
-        if (!pageUrls.length) {
-          pageUrls = [domainUrl];
-          discovery = "fallback";
-        }
+      // Fallback: audit just the page the user submitted
+      if (pageUrls.length === 0) {
+        pageUrls = [submittedUrl];
+        discovery = "fallback";
       }
     }
 
     // The URL the user actually typed is audited first. Automatic
     // discovery orders by path depth, so a deep submitted page would
     // otherwise sit at the tail — exactly where a budget trim lands.
-    // Promoting it means any forced trim hits another page, never the
-    // one they asked about. Manual-order audits keep the user's order.
+    // If it isn't in the discovered list at all, it's added. Manual-order
+    // audits keep the user's order.
     if (discovery !== "manual") {
-      const submittedUrl = normalizeUrl(domain).replace(/\/$/, "");
+      const urlKey = (u: string) =>
+        u.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "").toLowerCase();
       const submittedIdx = pageUrls.findIndex(
-        (u) => u.replace(/\/$/, "") === submittedUrl
+        (u) => urlKey(u) === urlKey(submittedUrl)
       );
       if (submittedIdx > 0) {
         const [submitted] = pageUrls.splice(submittedIdx, 1);
         pageUrls.unshift(submitted);
+      } else if (submittedIdx === -1) {
+        pageUrls.unshift(submittedUrl);
       }
     }
 
@@ -436,9 +448,9 @@ export async function POST(req: Request) {
       checks?: {
         titleTag?: { status: string; verdict: string };
         metaDescription?: { status: string; verdict: string };
-        headingStructure?: { status: string; h1Count: number };
-        altText?: { status: string };
-        canonicalTag?: { status: string };
+        headingStructure?: { status: string; verdict: string; h1Count: number };
+        altText?: { status: string; verdict: string };
+        canonicalTag?: { status: string; verdict: string };
       };
     }> = [];
 
@@ -472,21 +484,17 @@ export async function POST(req: Request) {
       // Rolling per-batch cap: the current batch may spend everything above
       // a cheap floor reserved for the batches still left, so one slow page
       // can take up to ~2 minutes early in the run while the total can never
-      // exceed the 290s budget (reserves telescope: worst case ≈ 275s, still
-      // under the 294s hard stop). Fast pages finish far under the cap, so a
-      // fast site stays fast — the cap only ever gives slow pages more room
-      // instead of cutting them off at a flat timeout.
+      // exceed the 290s budget. Fast pages finish far under the cap.
       const timeLeftMs = deadline - Date.now();
       const batchesLeft = Math.ceil((pageUrls.length - i) / 3);
       const capMs = Math.max(
         8000,
-        Math.min(120000, timeLeftMs - batchesLeft * 15000),
+        Math.min(120000, timeLeftMs - batchesLeft * 15000)
       );
 
       // Running on the budget tail: PageSpeed is too slow for what's left,
       // so the rest is audited checks-only (cheap scrapes) — every page
-      // still reports, with speed N/A + the reason, instead of dropping
-      // pages from the report.
+      // still reports, with speed N/A + the reason.
       const checksOnly = timeLeftMs <= 12000;
       // One backoff retry for fast failures (429/5xx) only while time is
       // plentiful; late batches fail fast so the run stays quick.

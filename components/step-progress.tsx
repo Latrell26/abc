@@ -91,38 +91,39 @@ export function StepProgress({
   const [auditFinished, setAuditFinished] = useState<boolean>(() => !domain);
   const redirectedRef = useRef(false);
 
-  // Kick off the real audit the moment the loading screen mounts.
+// Kick off the real audit the moment the loading screen mounts.
   // The visual steps keep animating on timers so the user sees
   // progress; the redirect waits for BOTH the animation and the API.
   useEffect(() => {
-    if (!domain) return;
+    console.log('🔍 [StepProgress] received domain prop:', domain);
+    if (!domain || domain.trim() === "") {
+      console.warn("StepProgress: No domain provided, skipping audit");
+      return;
+    }
+    // Basic URL format validation before calling API
+    const URL_PATTERN = /^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(\/\S*)?$/i;
+    const trimmedDomain = domain.trim();
+    if (!URL_PATTERN.test(trimmedDomain)) {
+      console.warn("StepProgress: Invalid domain format", trimmedDomain);
+      saveAuditResult(failureAuditResult(trimmedDomain, "Invalid URL format"));
+      setTimeout(() => setAuditFinished(true), 0);
+      return;
+    }
     // Narrowed to string so the async closure below type-checks.
-    const targetDomain: string = domain;
+    const targetDomain: string = trimmedDomain;
     let cancelled = false;
 
     async function runAudit() {
       try {
+        console.log('🔍 [StepProgress] Sending to API:', targetDomain);
         const res = await fetch("/api/audit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ domain: targetDomain }),
         });
         if (!res.ok) {
-          // Prefer the API's own explanation (e.g. "No pages discovered
-          // for audit.") over a bare status code so the failure screen
-          // says something actionable.
-          let detail = "";
-          try {
-            const errorBody = (await res.json()) as { error?: unknown };
-            if (typeof errorBody?.error === "string") detail = errorBody.error;
-          } catch {
-            // Non-JSON error body — fall back to the status code alone.
-          }
-          throw new Error(
-            detail
-              ? `Audit request failed: ${detail} (HTTP ${res.status})`
-              : `Audit request failed: HTTP ${res.status}`
-          );
+          const errorData = await res.json().catch(() => ({}));
+          throw new Error(`Audit request failed: HTTP ${res.status} - ${errorData.error || "Unknown error"}`);
         }
         const data = (await res.json()) as ApiAuditResponse;
         if (!data.success) throw new Error("Audit returned an error");
