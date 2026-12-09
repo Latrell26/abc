@@ -42,7 +42,7 @@ const severityMeta: Record<
   },
 };
 
-function RecommendationCard({
+function RecommendationRow({
   recommendation,
   index,
 }: {
@@ -53,9 +53,9 @@ function RecommendationCard({
   const Icon = meta.icon;
 
   return (
-    <article className="rounded-xl border border-border bg-card p-5 shadow-card">
+    <article className="py-4">
       <div className="flex items-start justify-between gap-3">
-        <h3 className="text-sm font-semibold text-card-foreground">
+        <h3 className="text-sm font-semibold text-foreground">
           {index + 1}. {recommendation.title}
         </h3>
         <span
@@ -68,10 +68,15 @@ function RecommendationCard({
           {meta.label}
         </span>
       </div>
-      <p className="mt-2 text-sm text-muted-foreground">{recommendation.body}</p>
-      <div className="mt-3 flex items-start gap-2 rounded-lg bg-muted p-3">
-        <ArrowRight aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", meta.iconColor)} />
-        <p className="text-sm font-medium text-card-foreground">
+      <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+        {recommendation.body}
+      </p>
+      <div className="mt-2.5 flex items-start gap-2 border-l-2 border-border pl-3">
+        <ArrowRight
+          aria-hidden="true"
+          className={cn("mt-0.5 size-4 shrink-0", meta.iconColor)}
+        />
+        <p className="text-sm font-medium text-foreground">
           {recommendation.action}
         </p>
       </div>
@@ -104,20 +109,17 @@ export default function AiSummaryPage() {
   if (audit === null) {
     return (
       <div className="flex flex-col items-center gap-6 py-12 text-center motion-safe:animate-in motion-safe:fade-in-0">
-        <p className="mb-2 inline-block rounded-full bg-muted px-3 py-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          No audit yet
-        </p>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+        <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
           Nothing to summarize yet
         </h1>
-        <p className="max-w-prose text-sm text-muted-foreground">
+        <p className="max-w-prose text-base text-muted-foreground sm:text-lg">
           Run an SEO audit first — then the assistant can explain your results
           in plain language and tell you what to fix.
         </p>
-        <div className="flex flex-col items-center gap-4">
+        <div className="flex flex-col items-center gap-5 pt-2">
           <Link
             href="/"
-            className="px-4 py-2 rounded-md bg-primary text-sm font-medium text-primary-foreground hover:bg-primary/90"
+            className="inline-flex min-h-[44px] items-center rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/30"
           >
             Run an audit
           </Link>
@@ -128,13 +130,13 @@ export default function AiSummaryPage() {
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Link
                 href="/audit/loading?url=https%3A%2F%2Fexample.com"
-                className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-card-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                className="inline-flex min-h-[36px] items-center rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-card-foreground transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
               >
                 example.com
               </Link>
               <Link
                 href="/audit/loading?url=https%3A%2F%2Fwww.wikipedia.org"
-                className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-card-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                className="inline-flex min-h-[36px] items-center rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-card-foreground transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
               >
                 wikipedia.org
               </Link>
@@ -146,53 +148,58 @@ export default function AiSummaryPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8 pb-8">
       <section aria-labelledby="summary-heading">
-        <p className="mb-2 inline-block rounded-full bg-muted px-3 py-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          AI summary panel
-        </p>
         <h1
           id="summary-heading"
           className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl"
         >
           What your results mean
         </h1>
-        <p className="mt-2 max-w-prose text-sm text-muted-foreground">
-          Ask anything about the audit for {audit.url} — the assistant
-          answers in plain language.
+        <p className="mt-1.5 max-w-prose text-sm text-muted-foreground">
+          Ask anything about the audit for{" "}
+          <span className="font-medium text-foreground">{audit.url}</span> — the
+          assistant answers in plain language.
         </p>
       </section>
 
-      {/*
-        Keyed by audit domain: a new audit mounts a brand-new Chat, so
-        neither in-memory messages nor the persisted conversation from a
-        previous site can leak into the new summary.
-      */}
-      <Chat key={audit.url} audit={audit} />
+      <div className="grid w-full items-start gap-6 lg:grid-cols-12">
+        {/*
+          Keyed by audit domain: a new audit mounts a brand-new Chat, so
+          neither in-memory messages nor the persisted conversation from a
+          previous site can leak into the new summary.
+        */}
+        <div className="min-w-0 lg:col-span-7">
+          <Chat key={audit.url} audit={audit} />
+        </div>
 
-      <section aria-labelledby="fixes-heading">
-        <h2
-          id="fixes-heading"
-          className="text-lg font-semibold tracking-tight text-foreground"
+        <section
+          aria-labelledby="fixes-heading"
+          className="min-w-0 lg:sticky lg:top-20 lg:col-span-5"
         >
-          What to fix, in order
-        </h2>
-        {audit.recommendations.length > 0 ? (
-          <div className="mt-4 space-y-3">
-            {audit.recommendations.map((recommendation, index) => (
-              <RecommendationCard
-                key={recommendation.id}
-                recommendation={recommendation}
-                index={index}
-              />
-            ))}
-          </div>
-        ) : (
-          <p className="mt-4 text-sm text-muted-foreground">
-            No recommendations yet — run an audit first, or all checks passed.
-          </p>
-        )}
-      </section>
+          <h2
+            id="fixes-heading"
+            className="text-lg font-semibold tracking-tight text-foreground"
+          >
+            What to fix, in order
+          </h2>
+          {audit.recommendations.length > 0 ? (
+            <div className="mt-4 divide-y divide-border border-y border-border">
+              {audit.recommendations.map((recommendation, index) => (
+                <RecommendationRow
+                  key={recommendation.id}
+                  recommendation={recommendation}
+                  index={index}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="mt-4 border-y border-border py-4 text-sm text-muted-foreground">
+              No recommendations yet — run an audit first, or all checks passed.
+            </p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

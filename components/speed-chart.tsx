@@ -30,7 +30,7 @@ export function SpeedChart({ metrics }: { metrics: PsiMetric[] }) {
   }));
 
   return (
-    <div className="w-full">
+    <div className="min-w-0 w-full">
       <div
         role="img"
         aria-label="PageSpeed lab metrics chart"
@@ -51,7 +51,7 @@ export function SpeedChart({ metrics }: { metrics: PsiMetric[] }) {
             <YAxis
               type="category"
               dataKey="label"
-              width={190}
+              width={152}
               tickLine={false}
               axisLine={false}
               tick={{ fill: "var(--color-muted-foreground)", fontSize: 12 }}

@@ -1,8 +1,8 @@
 import { parse } from "tldts";
-import { load as loadCheerio } from "cheerio";
-import { fetchHTML } from "@/lib/scrape";
+import { fetchHTML, parseChecks } from "@/lib/scrape";
 import { getPageSpeed } from "@/lib/psi";
 import type { PageSpeedOptions, PsiResult } from "@/lib/psi";
+import { assertSafePublicUrl, checkRateLimit, getClientIp } from "@/lib/security";
 
 const MAX_PAGES = 10;
 
@@ -94,6 +94,7 @@ function prioritizeShallowUrls(urls: string[], domainEtld: string): string[] {
 
 async function fetchText(url: string): Promise<string | null> {
   try {
+    await assertSafePublicUrl(url);
     const res = await fetch(url, {
       headers: { "User-Agent": "Mozilla/5.0" },
       signal: AbortSignal.timeout(12000),
@@ -200,6 +201,20 @@ async function auditSinglePage(
   /** Why PageSpeed returned no score for this page, if it didn't. */
   psiError?: string;
 }> {
+  // 0. SSRF check
+  try {
+    await assertSafePublicUrl(url);
+  } catch (err) {
+    return {
+      url,
+      status: "failed",
+      pageSpeedScore: -1,
+      overallScore: -1,
+      psiMetrics: ERROR_PSI_METRICS.map((m) => ({ ...m })),
+      error: err instanceof Error ? err.message : "Unsafe URL",
+    };
+  }
+
   // 1. Fetch HTML
   const htmlResult = await fetchHTML(url, opts?.fetchTimeoutMs);
   if (!htmlResult.success) {
@@ -213,76 +228,17 @@ async function auditSinglePage(
     };
   }
 
-  // 2. Scrape basic checks
-  const $ = htmlResult.html ? loadCheerio(htmlResult.html) : loadCheerio("<html></html>");
-
-  // Title tag
-  const title =
-    $("head > title").first().text() ||
-    $("meta[property='og:title']").first().attr("content");
-  let titleStatus: CheckStatus = "fail";
-  let titleVerdict = "";
-  if (title) {
-    titleStatus = "pass";
-    titleVerdict = `Title tag found: "${title}"`;
-  } else {
-    titleVerdict = "No title tag found.";
-  }
-
-  // Meta description
-  const metaDesc = $("meta[name='description']").first().attr("content");
-  let metaStatus: CheckStatus = "fail";
-  let metaVerdict = "";
-  if (metaDesc) {
-    metaStatus = "pass";
-    metaVerdict = `Meta description present (${metaDesc.length} chars)`;
-  } else {
-    metaVerdict = "No meta description found.";
-  }
-
-  // Heading structure
-  const h1Count = $("h1").length;
-  let headStatus: CheckStatus = "fail";
-  let headVerdict = "";
-  if (h1Count === 1) {
-    headStatus = "pass";
-    headVerdict = "Heading hierarchy is logical.";
-  } else if (h1Count > 1) {
-    headStatus = "partial";
-    headVerdict = "Multiple H1 tags found.";
-  } else {
-    headVerdict = "No H1 tag found.";
-  }
-
-  // Alt text — count images genuinely missing an alt attribute.
-  const imgCount = $("img").length;
-  const imgsWithAlt = $("img[alt]").length;
-  const imgsWithoutAlt = imgCount - imgsWithAlt;
-  let altStatus: CheckStatus = "partial";
-  let altVerdict = "";
-  if (imgCount === 0) {
-    altStatus = "partial";
-    altVerdict = "No images found.";
-  } else if (imgsWithoutAlt === 0) {
-    altStatus = "pass";
-    altVerdict = "All images have alt text.";
-  } else {
-    altStatus = "fail";
-    altVerdict = `${imgsWithoutAlt} of ${imgCount} images missing alt text.`;
-  }
-
-  // Canonical tag
-  const canonical =
-    $("link[rel='canonical']").first().attr("href") ||
-    $("head > link[rel='canonical']").first().attr("href");
-  let canonStatus: CheckStatus = "fail";
-  let canonVerdict = "";
-  if (canonical) {
-    canonStatus = "pass";
-    canonVerdict = `Canonical tag found: ${canonical}`;
-  } else {
-    canonVerdict = "No canonical tag found.";
-  }
+  // 2. Scrape basic checks using canonical parseChecks helper
+  const parsed = parseChecks(htmlResult.html ?? "<html></html>");
+  const titleCheck = parsed.titleTag ?? { status: "fail" as CheckStatus, verdict: "No title tag found." };
+  const metaCheck = parsed.metaDescription ?? { status: "fail" as CheckStatus, verdict: "No meta description found." };
+  const headCheck = parsed.headingStructure ?? {
+    status: "fail" as CheckStatus,
+    verdict: "No <h1> tag found.",
+    h1Count: 0,
+  };
+  const altCheck = parsed.altText ?? { status: "partial" as CheckStatus, verdict: "No images found." };
+  const canonCheck = parsed.canonicalTag ?? { status: "fail" as CheckStatus, verdict: "No canonical tag found." };
 
   // 3. PageSpeed (getPageSpeed never throws — it returns -1 scores on failure).
   // In the time-budget tail it is skipped outright: the page still gets
@@ -301,7 +257,13 @@ async function auditSinglePage(
   // Per-page overall: prefer the PSI score when available, otherwise derive
   // it from this page's own technical checks so the number always reflects
   // real findings — never a fabricated placeholder.
-  const pageCheckStatuses = [titleStatus, metaStatus, headStatus, altStatus, canonStatus];
+  const pageCheckStatuses = [
+    titleCheck.status,
+    metaCheck.status,
+    headCheck.status,
+    altCheck.status,
+    canonCheck.status,
+  ];
   const pagePassedCount = pageCheckStatuses.filter((s) => s === "pass").length;
   const overallScore =
     psiData.overallScore >= 0
@@ -312,11 +274,15 @@ async function auditSinglePage(
     url,
     status: "success",
     checks: {
-      titleTag: { status: titleStatus, verdict: titleVerdict },
-      metaDescription: { status: metaStatus, verdict: metaVerdict },
-      headingStructure: { status: headStatus, verdict: headVerdict, h1Count },
-      altText: { status: altStatus, verdict: altVerdict },
-      canonicalTag: { status: canonStatus, verdict: canonVerdict },
+      titleTag: { status: titleCheck.status, verdict: titleCheck.verdict },
+      metaDescription: { status: metaCheck.status, verdict: metaCheck.verdict },
+      headingStructure: {
+        status: headCheck.status,
+        verdict: headCheck.verdict,
+        h1Count: headCheck.h1Count,
+      },
+      altText: { status: altCheck.status, verdict: altCheck.verdict },
+      canonicalTag: { status: canonCheck.status, verdict: canonCheck.verdict },
     },
     pageSpeedScore: psiData.pageSpeedScore,
     overallScore,
@@ -329,6 +295,15 @@ async function auditSinglePage(
 
 export async function POST(req: Request) {
   const startedAt = Date.now();
+  const ip = getClientIp(req);
+  const rate = checkRateLimit(`audit:${ip}`, 5, 60_000);
+  if (!rate.allowed) {
+    return Response.json(
+      { error: "Too many audit requests. Please wait a minute before running another audit." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } }
+    );
+  }
+
   try {
     let body: { domain?: string; manualUrls?: string[]; psiKey?: string } = {
       domain: "",
@@ -359,9 +334,13 @@ export async function POST(req: Request) {
 
     let origin: string;
     try {
-      origin = new URL(submittedUrl).origin;
-    } catch {
-      return Response.json({ error: "Invalid domain or URL." }, { status: 400 });
+      const safeUrl = await assertSafePublicUrl(submittedUrl);
+      origin = safeUrl.origin;
+    } catch (err) {
+      return Response.json(
+        { error: err instanceof Error ? err.message : "Invalid domain or URL." },
+        { status: 400 }
+      );
     }
     const domainUrl = origin;
 

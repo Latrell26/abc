@@ -435,7 +435,7 @@ export function Chat({ audit: auditProp }: { audit?: AuditResult | null }) {
   return (
     <section
       aria-label="AI assistant chat"
-      className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-card"
+      className="flex flex-col overflow-hidden rounded-xl border border-border bg-card"
     >
       <header className="flex items-center gap-2 border-b border-border px-5 py-3.5">
         <Sparkles aria-hidden="true" className="size-4 text-primary" />
@@ -455,7 +455,7 @@ export function Chat({ audit: auditProp }: { audit?: AuditResult | null }) {
           ref={scrollRef}
           onScroll={handleScroll}
           data-chat-scroll
-          className="flex min-h-64 max-h-[60dvh] flex-col gap-4 overflow-y-auto px-5 py-4 sm:max-h-96"
+          className="flex min-h-64 max-h-[60dvh] flex-col gap-4 overflow-y-auto px-5 py-4 sm:max-h-96 lg:max-h-[34rem]"
         >
           {messages.length === 0 && !isGenerating && (
             <div className="flex flex-col gap-3">
@@ -474,7 +474,7 @@ export function Chat({ audit: auditProp }: { audit?: AuditResult | null }) {
                       setInput(prompt);
                       inputRef.current?.focus();
                     }}
-                    className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-card-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                    className="inline-flex min-h-[36px] items-center rounded-full border border-border bg-background px-3 py-1.5 text-left text-xs font-medium text-card-foreground transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                   >
                     {prompt}
                   </button>
@@ -571,7 +571,7 @@ export function Chat({ audit: auditProp }: { audit?: AuditResult | null }) {
             onClick={jumpToLatest}
             aria-label="Jump to latest"
             title="Jump to latest"
-            className="absolute right-4 bottom-4 flex size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-card outline-none transition-colors hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:zoom-in-95"
+            className="absolute right-4 bottom-4 flex size-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm outline-none transition-colors hover:text-foreground focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/30 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:zoom-in-95"
           >
             <ChevronDown aria-hidden="true" className="size-4" />
           </button>
@@ -637,7 +637,7 @@ export function Chat({ audit: auditProp }: { audit?: AuditResult | null }) {
           placeholder="Ask about your audit…"
           autoComplete="off"
           enterKeyHint="send"
-          className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 hover:bg-muted/50 disabled:opacity-50 sm:text-sm"
+          className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-base text-foreground outline-none placeholder:text-muted-foreground hover:bg-muted/50 focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/30 disabled:opacity-50 sm:text-sm"
         />
         {isGenerating ? (
           <ChatActionButton

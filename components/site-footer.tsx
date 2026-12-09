@@ -9,9 +9,9 @@ export function SiteFooter() {
         </p>
         <Link
           href="/health"
-          className="text-sm text-muted-foreground transition-colors hover:text-primary"
+          className="inline-flex min-h-[44px] items-center rounded-md px-2 text-sm text-muted-foreground transition-colors hover:text-primary"
         >
-          Health
+          System status
         </Link>
       </div>
     </footer>

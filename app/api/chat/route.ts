@@ -9,6 +9,7 @@ import {
 import { buildSystemPrompt, model } from "@/lib/ai/chat-config";
 import { createComparePagesTool } from "@/lib/ai/compare-pages.tool";
 import type { AuditResult } from "@/lib/audit-types";
+import { checkRateLimit, getClientIp } from "@/lib/security";
 
 /**
  * Streaming chat endpoint for the audit AI assistant.
@@ -49,6 +50,15 @@ function isAuditResult(value: unknown): value is AuditResult {
 }
 
 export async function POST(req: Request) {
+  const ip = getClientIp(req);
+  const rate = checkRateLimit(`chat:${ip}`, 30, 60_000);
+  if (!rate.allowed) {
+    return Response.json(
+      { error: "Too many chat requests. Please wait a moment and try again." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } }
+    );
+  }
+
   const {
     messages,
     audit,

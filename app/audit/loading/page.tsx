@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { StepProgress } from "@/components/step-progress";
 
 export const metadata: Metadata = {
@@ -7,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 const steps = [
-  "Scraping page",
+  "Discovering & scanning pages",
   "Running technical checks",
   "Fetching speed score",
   "Compiling your report",
@@ -19,38 +20,36 @@ export default async function AuditLoadingPage({
   searchParams: Promise<{ url?: string }>;
 }) {
   const { url } = await searchParams;
-  console.log('🔍 [AuditLoading] url from searchParams:', url);
 
   return (
-    <div className="flex flex-col items-start gap-6">
-      <div>
-        <p className="mb-2 inline-block rounded-full bg-muted px-3 py-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          Audit in progress
-        </p>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-          Analyzing your website
-        </h1>
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-8 pb-8">
+      <div className="w-full">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            Analyzing your website
+          </h1>
+          <Link
+            href="/"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/30"
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            Back to Home
+          </Link>
+        </div>
         {url ? (
           <p className="mt-2 text-sm text-muted-foreground">
-            Running a full SEO audit on{" "}
-            <span className="font-medium text-foreground">{url}</span>
+            Running an SEO audit on{" "}
+            <span className="font-medium break-all text-foreground">{url}</span>
           </p>
         ) : (
           <p className="mt-2 text-sm text-muted-foreground">
-            Most audits take 15 seconds to a few minutes depending on the size
-            of the site — we check every page we can find.
+            Most audits take 30–60 seconds depending on the size of the site —
+            we check up to 10 key pages.
           </p>
         )}
       </div>
 
       <StepProgress steps={steps} domain={url} />
-
-      <Link
-        href="/"
-        className="text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
-      >
-        ← Back to Home
-      </Link>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { CheckCircle2, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, Globe, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -33,31 +33,47 @@ async function getHealth(): Promise<HealthData> {
   return res.json() as Promise<HealthData>;
 }
 
-function StatusCard({ label, value }: { label: string; value: string }) {
-  const ok = value.toLowerCase() === "ok" || value.toLowerCase() === "configured";
+function StatusCard({
+  label,
+  value,
+  tone = "info",
+  icon: CustomIcon,
+}: {
+  label: string;
+  value: string;
+  tone?: "ok" | "error" | "info";
+  icon?: typeof CheckCircle2;
+}) {
+  const Icon =
+    CustomIcon ?? (tone === "ok" ? CheckCircle2 : tone === "error" ? XCircle : Globe);
+
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-5 shadow-card">
+    <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-5">
       <span
         aria-hidden="true"
         className={cn(
           "inline-flex size-8 shrink-0 items-center justify-center rounded-lg",
-          ok ? "bg-success-bg text-success" : "bg-danger-bg text-danger"
+          tone === "ok"
+            ? "bg-success-bg text-success"
+            : tone === "error"
+              ? "bg-danger-bg text-danger"
+              : "bg-muted text-muted-foreground",
         )}
       >
-        {ok ? (
-          <CheckCircle2 className="size-4" />
-        ) : (
-          <XCircle className="size-4" />
-        )}
+        <Icon className="size-4" />
       </span>
-      <div>
+      <div className="min-w-0">
         <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
           {label}
         </p>
         <p
           className={cn(
-            "mt-0.5 text-base font-bold",
-            ok ? "text-success" : "text-foreground"
+            "mt-0.5 truncate text-base font-bold",
+            tone === "ok"
+              ? "text-success"
+              : tone === "error"
+                ? "text-danger"
+                : "text-foreground",
           )}
         >
           {value}
@@ -78,38 +94,45 @@ export default async function HealthPage() {
   }
 
   return (
-    <div className="flex flex-col items-start gap-6">
+    <div className="flex flex-col items-start gap-8 pb-8">
       <div>
-        <p className="mb-2 inline-block rounded-full bg-muted px-3 py-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          Health
-        </p>
         <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
           System health
         </h1>
-        <p className="mt-2 max-w-prose text-muted-foreground">
+        <p className="mt-1.5 max-w-prose text-sm text-muted-foreground">
           Status of the deployed service and its external integrations.
         </p>
       </div>
 
       {data ? (
-        <div className="grid w-full gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <StatusCard label="Status" value={data.status} />
-          <StatusCard label="Region" value={data.region} />
+        <div className="grid w-full gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <StatusCard
+            label="Status"
+            value={data.status}
+            tone={data.status.toLowerCase() === "ok" ? "ok" : "error"}
+          />
+          <StatusCard label="Region" value={data.region} icon={Globe} />
           <StatusCard
             label="Checked at"
             value={new Date(data.timestamp).toLocaleString()}
+            icon={Clock}
           />
           <StatusCard
             label="Gemini API key"
             value={data.env.geminiConfigured ? "Configured" : "Not set"}
+            tone={data.env.geminiConfigured ? "ok" : "error"}
           />
           <StatusCard
             label="PageSpeed API key"
             value={data.env.psiConfigured ? "Configured" : "Not set"}
+            tone={data.env.psiConfigured ? "ok" : "error"}
           />
         </div>
       ) : (
-        <div className="flex w-full items-center gap-3 rounded-xl border border-danger/30 bg-danger-bg px-4 py-3 text-danger">
+        <div
+          role="alert"
+          className="flex w-full items-center gap-3 rounded-xl border border-danger/30 bg-danger-bg px-4 py-3 text-danger"
+        >
           <XCircle aria-hidden="true" className="size-5 shrink-0" />
           <p className="text-sm">
             Failed to reach health endpoint: {fetchError}

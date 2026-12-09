@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Globe, Lightbulb, Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import {
   failureAuditResult,
   mapApiResponseToAuditResult,
@@ -61,23 +61,6 @@ function formatElapsed(totalSeconds: number): string {
   return `${minutes}:${seconds}`;
 }
 
-/** Decorative radar sweep — conveys “actively scanning”. Hidden from AT. */
-function ScanVisual() {
-  return (
-    <div aria-hidden="true" className="relative size-20 shrink-0 sm:size-24">
-      <div className="absolute inset-0 rounded-full border-2 border-primary/15" />
-      <div className="absolute inset-3 rounded-full border border-primary/15" />
-      <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_0deg,transparent_0deg,color-mix(in_srgb,var(--color-primary)_55%,transparent)_45deg,transparent_95deg)] motion-safe:animate-radar-sweep motion-reduce:animate-none" />
-      <div className="absolute inset-0 flex items-center justify-center">
-        <span className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <Globe className="size-5" />
-        </span>
-      </div>
-      <span className="absolute inset-0 rounded-full border-2 border-primary/40 motion-safe:animate-ping-soft motion-reduce:hidden" />
-    </div>
-  );
-}
-
 export function StepProgress({
   steps,
   domain,
@@ -95,13 +78,11 @@ export function StepProgress({
   // The visual steps keep animating on timers so the user sees
   // progress; the redirect waits for BOTH the animation and the API.
   useEffect(() => {
-    console.log('🔍 [StepProgress] received domain prop:', domain);
     if (!domain || domain.trim() === "") {
-      console.warn("StepProgress: No domain provided, skipping audit");
       return;
     }
     // Basic URL format validation before calling API
-    const URL_PATTERN = /^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(\/\S*)?$/i;
+    const URL_PATTERN = /^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(:\d{1,5})?(\/\S*)?$/i;
     const trimmedDomain = domain.trim();
     if (!URL_PATTERN.test(trimmedDomain)) {
       console.warn("StepProgress: Invalid domain format", trimmedDomain);
@@ -115,7 +96,6 @@ export function StepProgress({
 
     async function runAudit() {
       try {
-        console.log('🔍 [StepProgress] Sending to API:', targetDomain);
         const res = await fetch("/api/audit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -201,13 +181,30 @@ export function StepProgress({
 
   return (
     <div className="w-full max-w-xl">
-      <div className="flex items-center gap-4 sm:gap-5">
-        <ScanVisual />
+      <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <p aria-live="polite" className="text-base font-semibold text-foreground sm:text-lg">
-            {headline}
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <div className="flex items-center gap-2.5">
+            {isDone ? (
+              <span
+                aria-hidden="true"
+                className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-success-bg text-success"
+              >
+                <Check className="size-3.5" />
+              </span>
+            ) : (
+              <Loader2
+                aria-hidden="true"
+                className="size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none"
+              />
+            )}
+            <p
+              aria-live="polite"
+              className="text-base font-semibold text-foreground sm:text-lg"
+            >
+              {headline}
+            </p>
+          </div>
+          <p className="mt-1 min-h-[2.5rem] pl-7 text-sm text-muted-foreground">
             {subMessage ? (
               <span
                 key={subMessage}
@@ -219,7 +216,7 @@ export function StepProgress({
           </p>
         </div>
         <p
-          className="shrink-0 text-sm tabular-nums text-muted-foreground"
+          className="shrink-0 pt-0.5 text-sm font-medium tabular-nums text-muted-foreground"
           title="Time elapsed"
         >
           {formatElapsed(tick)}
@@ -233,22 +230,15 @@ export function StepProgress({
         aria-valuemax={steps.length}
         aria-valuenow={completed}
         aria-valuetext={`${completed} of ${steps.length} stages complete — ${headline}`}
-        className="mt-5 h-2 w-full overflow-hidden rounded-full bg-muted"
+        className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-muted"
       >
         <div
-          className="relative h-full rounded-full bg-primary transition-all duration-500 ease-out"
-          style={{ width: `${percent}%` }}
-        >
-          {!isDone && (
-            <span
-              aria-hidden="true"
-              className="absolute inset-0 bg-[repeating-linear-gradient(45deg,transparent,transparent_8px,rgb(255_255_255/0.25)_8px,rgb(255_255_255/0.25)_16px)] motion-safe:animate-bar-stripes motion-reduce:animate-none"
-            />
-          )}
-        </div>
+          className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+          style={{ transform: `scaleX(${percent / 100})` }}
+        />
       </div>
 
-      <ol className="mt-6 space-y-3">
+      <ol className="mt-6 divide-y divide-border border-y border-border">
         {steps.map((step, index) => {
           const isStepDone = index < completed;
           const isActive = index === completed && !isDone;
@@ -256,63 +246,55 @@ export function StepProgress({
             <li
               key={step}
               aria-current={isActive ? "step" : undefined}
-              className="relative flex items-center gap-3 overflow-hidden rounded-xl border border-border bg-card p-4 shadow-card"
+              className="flex items-center justify-between gap-3 py-3.5"
             >
-              {isActive && (
+              <div className="flex items-center gap-3">
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-[linear-gradient(100deg,transparent_20%,rgb(255_255_255/0.28)_50%,transparent_80%)] bg-[length:200%_100%] motion-safe:animate-shimmer-slide motion-reduce:hidden"
-                />
-              )}
-              <span
-                aria-hidden="true"
-                className={[
-                  "inline-flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors",
-                  isStepDone
-                    ? "bg-success text-white"
-                    : isActive
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-muted text-muted-foreground",
-                ].join(" ")}
-              >
-                {isStepDone ? (
-                  <Check className="size-4" />
-                ) : isActive ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  index + 1
-                )}
-              </span>
-              <span
-                className={[
-                  "text-sm font-medium",
-                  isStepDone
-                    ? "text-muted-foreground"
-                    : isActive
-                      ? "text-card-foreground"
-                      : "text-muted-foreground/60",
-                ].join(" ")}
-              >
-                {step}
+                  className={[
+                    "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-200",
+                    isStepDone
+                      ? "bg-success-bg text-success"
+                      : isActive
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground",
+                  ].join(" ")}
+                >
+                  {isStepDone ? (
+                    <Check className="size-3.5" />
+                  ) : isActive ? (
+                    <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
+                  ) : (
+                    index + 1
+                  )}
+                </span>
+                <span
+                  className={[
+                    "text-sm font-medium transition-colors duration-200",
+                    isActive
+                      ? "text-foreground"
+                      : "text-muted-foreground",
+                  ].join(" ")}
+                >
+                  {step}
+                </span>
+              </div>
+              <span className="text-xs font-medium text-muted-foreground">
+                {isStepDone ? "Done" : isActive ? "In progress" : "Queued"}
               </span>
             </li>
           );
         })}
       </ol>
 
-      <div className="mt-6 flex items-start gap-3 rounded-xl border border-dashed border-primary/30 bg-primary/5 p-4">
-        <Lightbulb aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-        <div className="min-w-0">
-          <p className="text-xs font-semibold tracking-wide text-primary uppercase">
-            Good to know
-          </p>
-          <p
-            key={tip}
-            className="mt-1 text-sm text-muted-foreground motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1"
-          >
-            {tip}
-          </p>
-        </div>
+      <div className="mt-6 border-l-2 border-primary/40 pl-3.5">
+        <p className="text-xs font-semibold text-foreground">Good to know</p>
+        <p
+          key={tip}
+          className="mt-1 min-h-[2.5rem] text-sm text-muted-foreground motion-safe:animate-in motion-safe:fade-in-0"
+        >
+          {tip}
+        </p>
       </div>
     </div>
   );

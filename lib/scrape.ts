@@ -20,15 +20,13 @@ export async function fetchHTML(
     });
 
     if (!res.ok) {
-      return { success: false, error: `HTTP ${res.status}`, $: {} };
+      return { success: false, error: `HTTP ${res.status}` };
     }
 
     const html = await res.text();
-    const $ = load(html, { xmlMode: false });
-
-    return { success: true, html, $ };
+    return { success: true, html };
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : String(error), $: {} };
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -36,7 +34,6 @@ export interface FetchHTMLResult {
   success: boolean;
   html?: string;
   error?: string;
-  $: object;
 }
 
 export function parseChecks(html: string) {

@@ -25,8 +25,8 @@ export function ResultsTabs() {
             aria-current={active ? "page" : undefined}
             className={
               active
-                ? "-mb-px border-b-2 border-primary px-3 py-2 text-sm font-semibold text-primary"
-                : "px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+                ? "-mb-px inline-flex min-h-[44px] items-center border-b-2 border-primary px-3.5 text-sm font-semibold text-primary"
+                : "inline-flex min-h-[44px] items-center px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
             }
           >
             {tab.label}
