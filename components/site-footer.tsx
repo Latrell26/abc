@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export function SiteFooter() {
   return (
     <footer className="border-t border-border">
@@ -5,6 +7,12 @@ export function SiteFooter() {
         <p className="text-sm text-muted-foreground">
           SEO Audit Dashboard — FlyRank AI capstone project.
         </p>
+        <Link
+          href="/health"
+          className="inline-flex min-h-[44px] items-center rounded-md px-2 text-sm text-muted-foreground transition-colors hover:text-primary"
+        >
+          System status
+        </Link>
       </div>
     </footer>
   );
