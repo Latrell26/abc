@@ -94,24 +94,43 @@ function CheckRow({ check }: { check: AuditCheck }) {
   );
 }
 
+const TONE_TEXT_CLASS = {
+  success: "text-success",
+  warning: "text-warning",
+  danger: "text-danger",
+} as const;
+
+const OVERALL_VERDICT = {
+  success: "Solid fundamentals — your site is in good shape.",
+  warning: "You're on the right track, but a few fixes will move the needle.",
+  danger: "Several issues are holding your site back in search results.",
+} as const;
+
+function pageStatusNote(page: NonNullable<AuditResult["pages"]>[number]): string {
+  if (page.status !== "success") return page.error ?? "Audit failed";
+  if (page.pageSpeedScore < 0) return page.psiError ?? "Speed not measured";
+  const checkValues = Object.values(page.checks ?? {});
+  if (checkValues.length === 0) return "";
+  const passedCount = checkValues.filter((s) => s === "pass").length;
+  return `${passedCount}/${checkValues.length} checks pass`;
+}
+
 function OverviewSummary({ audit }: { audit: AuditResult }) {
   const passed = audit.checks.filter((c) => c.status === "pass").length;
   const failed = audit.checks.filter((c) => c.status === "fail").length;
   const partial = audit.checks.filter((c) => c.status === "partial").length;
   const tone = scoreTone(audit.overallScore);
-  const speedTone =
-    audit.pageSpeedScore >= 0 ? scoreTone(audit.pageSpeedScore) : null;
+  const speedTextClass =
+    audit.pageSpeedScore >= 0
+      ? TONE_TEXT_CLASS[scoreTone(audit.pageSpeedScore)]
+      : "text-muted-foreground";
 
   return (
     <div className="mt-6 grid w-full items-center gap-8 border-y border-border py-8 lg:grid-cols-12">
       <div className="flex flex-col items-center gap-3 lg:col-span-4 lg:border-r lg:border-border lg:pr-8">
         <ScoreGauge value={audit.overallScore} label="Overall SEO" />
         <p className="max-w-[16rem] text-center text-sm text-muted-foreground">
-          {tone === "success"
-            ? "Solid fundamentals — your site is in good shape."
-            : tone === "warning"
-              ? "You're on the right track, but a few fixes will move the needle."
-              : "Several issues are holding your site back in search results."}
+          {OVERALL_VERDICT[tone]}
         </p>
       </div>
 
@@ -132,18 +151,7 @@ function OverviewSummary({ audit }: { audit: AuditResult }) {
             <dt className="text-xs font-medium text-muted-foreground">
               Speed score
             </dt>
-            <dd
-              className={cn(
-                "mt-1 text-3xl font-bold tabular-nums",
-                speedTone === "success"
-                  ? "text-success"
-                  : speedTone === "warning"
-                    ? "text-warning"
-                    : speedTone === "danger"
-                      ? "text-danger"
-                      : "text-muted-foreground",
-              )}
-            >
+            <dd className={cn("mt-1 text-3xl font-bold tabular-nums", speedTextClass)}>
               {audit.pageSpeedScore >= 0 ? (
                 <>
                   {audit.pageSpeedScore}{" "}
@@ -447,37 +455,25 @@ export default function ResultsPage() {
                 </tr>
               </thead>
               <tbody>
-                {allPages.map((page) => {
-                  const checkValues = Object.values(page.checks ?? {});
-                  const passedCount = checkValues.filter(
-                    (s) => s === "pass",
-                  ).length;
-                  return (
-                    <tr
-                      key={page.url}
-                      className="border-b border-border/60 transition-colors hover:bg-muted/40 last:border-0"
-                    >
-                      <td className="py-3 pr-4 font-medium break-all text-foreground">
-                        {page.url}
-                      </td>
-                      <td className="py-3 pr-4 tabular-nums text-foreground">
-                        {page.overallScore >= 0 ? page.overallScore : "—"}
-                      </td>
-                      <td className="py-3 pr-4 tabular-nums text-foreground">
-                        {page.pageSpeedScore >= 0 ? page.pageSpeedScore : "N/A"}
-                      </td>
-                      <td className="py-3 text-muted-foreground">
-                        {page.status !== "success"
-                          ? (page.error ?? "Audit failed")
-                          : page.pageSpeedScore < 0
-                            ? (page.psiError ?? "Speed not measured")
-                            : checkValues.length > 0
-                              ? `${passedCount}/${checkValues.length} checks pass`
-                              : ""}
-                      </td>
-                    </tr>
-                  );
-                })}
+                {allPages.map((page) => (
+                  <tr
+                    key={page.url}
+                    className="border-b border-border/60 transition-colors hover:bg-muted/40 last:border-0"
+                  >
+                    <td className="py-3 pr-4 font-medium break-all text-foreground">
+                      {page.url}
+                    </td>
+                    <td className="py-3 pr-4 tabular-nums text-foreground">
+                      {page.overallScore >= 0 ? page.overallScore : "—"}
+                    </td>
+                    <td className="py-3 pr-4 tabular-nums text-foreground">
+                      {page.pageSpeedScore >= 0 ? page.pageSpeedScore : "N/A"}
+                    </td>
+                    <td className="py-3 text-muted-foreground">
+                      {pageStatusNote(page)}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
