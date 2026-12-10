@@ -54,17 +54,18 @@ export function SpeedChart({ metrics }: { metrics: PsiMetric[] }) {
               width={152}
               tickLine={false}
               axisLine={false}
-              tick={{ fill: "var(--color-muted-foreground)", fontSize: 12 }}
+              tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
             />
             <Tooltip
-              cursor={{ fill: "var(--color-muted)", opacity: 0.5 }}
+              cursor={{ fill: "var(--muted)", opacity: 0.5 }}
               formatter={(value) => [`${String(value)} / 100`, "Score"]}
-              labelStyle={{ color: "var(--color-foreground)", fontWeight: 600 }}
+              labelStyle={{ color: "var(--foreground)", fontWeight: 600 }}
+              itemStyle={{ color: "var(--popover-foreground)" }}
               contentStyle={{
-                background: "var(--color-popover)",
-                border: "1px solid var(--color-border)",
+                background: "var(--popover)",
+                border: "1px solid var(--border)",
                 borderRadius: 8,
-                color: "var(--color-popover-foreground)",
+                color: "var(--popover-foreground)",
               }}
             />
             <Bar dataKey="score" radius={4} barSize={18}>

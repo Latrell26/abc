@@ -197,6 +197,17 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
 
+  /* Surfaces — synced for direct var(--color-*) consumers (e.g. Recharts) */
+  --color-background: #0b1120;
+  --color-foreground: #f8fafc;
+  --color-card: #111827;
+  --color-card-foreground: #f8fafc;
+  --color-popover: #111827;
+  --color-popover-foreground: #f8fafc;
+  --color-muted: #1e293b;
+  --color-muted-foreground: #94a3b8;
+  --color-border: rgb(148 163 184 / 0.16);
+
   /* Brand — brighter emerald on dark surfaces */
   --color-primary: #10b981;
   --color-primary-hover: #34d399;

@@ -19,6 +19,7 @@ export function ThemeToggle() {
       onClick={toggle}
       aria-label="Toggle color theme"
       title="Toggle light or dark mode"
+      className="size-11"
     >
       <Sun aria-hidden="true" className="size-4 dark:hidden" />
       <Moon aria-hidden="true" className="hidden size-4 dark:block" />

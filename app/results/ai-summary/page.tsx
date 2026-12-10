@@ -20,25 +20,22 @@ import { cn } from "@/lib/utils";
 
 const severityMeta: Record<
   Recommendation["severity"],
-  { label: string; icon: typeof AlertTriangle; badge: string; iconColor: string }
+  { label: string; icon: typeof AlertTriangle; text: string }
 > = {
   high: {
     label: "High priority",
     icon: CircleAlert,
-    badge: "bg-danger-bg text-danger",
-    iconColor: "text-danger",
+    text: "text-danger",
   },
   medium: {
     label: "Medium priority",
     icon: AlertTriangle,
-    badge: "bg-warning-bg text-warning",
-    iconColor: "text-warning",
+    text: "text-warning",
   },
   low: {
     label: "Low priority",
     icon: Info,
-    badge: "bg-muted text-muted-foreground",
-    iconColor: "text-muted-foreground",
+    text: "text-muted-foreground",
   },
 };
 
@@ -60,8 +57,8 @@ function RecommendationRow({
         </h3>
         <span
           className={cn(
-            "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold",
-            meta.badge
+            "inline-flex shrink-0 items-center gap-1.5 text-xs font-medium",
+            meta.text
           )}
         >
           <Icon aria-hidden="true" className="size-3.5" />
@@ -71,10 +68,10 @@ function RecommendationRow({
       <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
         {recommendation.body}
       </p>
-      <div className="mt-2.5 flex items-start gap-2 border-l-2 border-border pl-3">
+      <div className="mt-2.5 flex items-start gap-2">
         <ArrowRight
           aria-hidden="true"
-          className={cn("mt-0.5 size-4 shrink-0", meta.iconColor)}
+          className="mt-0.5 size-4 shrink-0 text-muted-foreground"
         />
         <p className="text-sm font-medium text-foreground">
           {recommendation.action}
@@ -184,7 +181,7 @@ export default function AiSummaryPage() {
             What to fix, in order
           </h2>
           {audit.recommendations.length > 0 ? (
-            <div className="mt-4 divide-y divide-border border-y border-border">
+            <div className="mt-4 divide-y divide-border/70 border-y border-border/70">
               {audit.recommendations.map((recommendation, index) => (
                 <RecommendationRow
                   key={recommendation.id}
@@ -194,7 +191,7 @@ export default function AiSummaryPage() {
               ))}
             </div>
           ) : (
-            <p className="mt-4 border-y border-border py-4 text-sm text-muted-foreground">
+            <p className="mt-4 border-y border-border/70 py-4 text-sm text-muted-foreground">
               No recommendations yet — run an audit first, or all checks passed.
             </p>
           )}

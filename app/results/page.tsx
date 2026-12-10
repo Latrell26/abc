@@ -3,13 +3,7 @@
 import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  CheckCircle2,
-  AlertTriangle,
-  XCircle,
-  ArrowRight,
-  Sparkles,
-} from "lucide-react";
+import { CheckCircle2, AlertTriangle, XCircle, ArrowRight, Sparkles } from "lucide-react";
 import { ScoreGauge } from "@/components/score-gauge";
 import { SpeedChart } from "@/components/speed-chart";
 import {
@@ -21,10 +15,7 @@ import {
 import { getAuditSnapshot, subscribeAuditStorage } from "@/lib/audit-storage";
 import { cn } from "@/lib/utils";
 
-const statusMeta: Record<
-  CheckStatus,
-  { label: string; icon: typeof CheckCircle2; text: string; bg: string }
-> = {
+const statusMeta: Record<CheckStatus, { label: string; icon: typeof CheckCircle2; text: string; bg: string }> = {
   pass: {
     label: "Pass",
     icon: CheckCircle2,
@@ -51,11 +42,9 @@ function StatusPill({ status }: { status: CheckStatus }) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold",
-        meta.bg,
+        "inline-flex shrink-0 items-center gap-1.5 text-xs font-medium",
         meta.text,
-      )}
-    >
+      )}>
       <Icon aria-hidden="true" className="size-3.5" />
       {meta.label}
     </span>
@@ -94,103 +83,11 @@ function CheckRow({ check }: { check: AuditCheck }) {
   );
 }
 
-const TONE_TEXT_CLASS = {
-  success: "text-success",
-  warning: "text-warning",
-  danger: "text-danger",
-} as const;
-
 const OVERALL_VERDICT = {
   success: "Solid fundamentals — your site is in good shape.",
   warning: "You're on the right track, but a few fixes will move the needle.",
   danger: "Several issues are holding your site back in search results.",
 } as const;
-
-function pageStatusNote(page: NonNullable<AuditResult["pages"]>[number]): string {
-  if (page.status !== "success") return page.error ?? "Audit failed";
-  if (page.pageSpeedScore < 0) return page.psiError ?? "Speed not measured";
-  const checkValues = Object.values(page.checks ?? {});
-  if (checkValues.length === 0) return "";
-  const passedCount = checkValues.filter((s) => s === "pass").length;
-  return `${passedCount}/${checkValues.length} checks pass`;
-}
-
-function OverviewSummary({ audit }: { audit: AuditResult }) {
-  const passed = audit.checks.filter((c) => c.status === "pass").length;
-  const failed = audit.checks.filter((c) => c.status === "fail").length;
-  const partial = audit.checks.filter((c) => c.status === "partial").length;
-  const tone = scoreTone(audit.overallScore);
-  const speedTextClass =
-    audit.pageSpeedScore >= 0
-      ? TONE_TEXT_CLASS[scoreTone(audit.pageSpeedScore)]
-      : "text-muted-foreground";
-
-  return (
-    <div className="mt-6 grid w-full items-center gap-8 border-y border-border py-8 lg:grid-cols-12">
-      <div className="flex flex-col items-center gap-3 lg:col-span-4 lg:border-r lg:border-border lg:pr-8">
-        <ScoreGauge value={audit.overallScore} label="Overall SEO" />
-        <p className="max-w-[16rem] text-center text-sm text-muted-foreground">
-          {OVERALL_VERDICT[tone]}
-        </p>
-      </div>
-
-      <div className="flex flex-col justify-between gap-6 lg:col-span-8">
-        <dl className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-          <div className="border-l-2 border-success/50 pl-4">
-            <dt className="text-xs font-medium text-muted-foreground">
-              Checks passed
-            </dt>
-            <dd className="mt-1 text-3xl font-bold tabular-nums text-success">
-              {passed}{" "}
-              <span className="text-sm font-medium text-muted-foreground">
-                / {audit.checks.length}
-              </span>
-            </dd>
-          </div>
-          <div className="border-l-2 border-border pl-4">
-            <dt className="text-xs font-medium text-muted-foreground">
-              Speed score
-            </dt>
-            <dd className={cn("mt-1 text-3xl font-bold tabular-nums", speedTextClass)}>
-              {audit.pageSpeedScore >= 0 ? (
-                <>
-                  {audit.pageSpeedScore}{" "}
-                  <span className="text-sm font-medium text-muted-foreground">
-                    / 100
-                  </span>
-                </>
-              ) : (
-                <span className="text-lg font-semibold">N/A</span>
-              )}
-            </dd>
-          </div>
-          <div className="border-l-2 border-danger/50 pl-4">
-            <dt className="text-xs font-medium text-muted-foreground">
-              Needs attention
-            </dt>
-            <dd className="mt-1 text-3xl font-bold tabular-nums text-danger">
-              {failed + partial}
-            </dd>
-          </div>
-        </dl>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-          <p className="text-sm text-muted-foreground">
-            Want a plain-language breakdown and prioritized fix list?
-          </p>
-          <Link
-            href="/results/ai-summary"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/30"
-          >
-            <Sparkles aria-hidden="true" className="size-4" />
-            Open AI Summary
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Link>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export default function ResultsPage() {
   const audit = useSyncExternalStore(
@@ -262,13 +159,6 @@ export default function ResultsPage() {
   }
 
   const pipelineFailed = audit.overallScore === -1;
-  const totalPages = audit.totalPages ?? 1;
-  const failedPages = (audit.pages ?? []).filter((p) => p.status !== "success");
-  const allPages = audit.pages ?? [];
-  const auditedPages = allPages.filter((p) => p.status === "success");
-  const speedMeasuredPages = auditedPages.filter(
-    (p) => p.pageSpeedScore >= 0,
-  ).length;
 
   if (pipelineFailed) {
     return (
@@ -281,9 +171,8 @@ export default function ResultsPage() {
             "Unfortunately, we were not able to complete the audit of this page."}
         </p>
         <p className="max-w-prose text-sm text-muted-foreground">
-          This can happen if the site is unreachable, the robots.txt or
-          sitemap.xml cannot be found, or Google PageSpeed Insights quota has
-          been exhausted.
+          This can happen if the site is unreachable, or Google PageSpeed Insights
+          quota has been exhausted.
         </p>
         <div className="mt-2 flex flex-wrap justify-center gap-3">
           <button
@@ -304,7 +193,12 @@ export default function ResultsPage() {
     );
   }
 
-  const isSinglePage = totalPages === 1;
+  // Single page view - always display the single audited page results
+  const passed = audit.checks.filter((c) => c.status === "pass").length;
+  const failed = audit.checks.filter((c) => c.status === "fail").length;
+  const partial = audit.checks.filter((c) => c.status === "partial").length;
+  const tone = scoreTone(audit.overallScore);
+  const attentionCount = failed + partial;
 
   return (
     <div className="flex flex-col gap-12 pb-12">
@@ -320,45 +214,7 @@ export default function ResultsPage() {
           <span className="font-medium break-all text-foreground">
             {audit.url}
           </span>
-          {!isSinglePage ? ` — ${totalPages} pages` : ""} —{" "}
-          {new Date().toLocaleDateString(undefined, {
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-          })}
         </p>
-
-        {isSinglePage ? (
-          <p className="mt-3 rounded-lg border border-warning/30 bg-warning-bg px-4 py-2.5 text-sm text-warning">
-            <strong>Audited 1 page only</strong> — results reflect this single
-            page. For a full site audit, add more URLs or check that sitemap.xml
-            is accessible.
-          </p>
-        ) : null}
-
-        {!isSinglePage && failedPages.length > 0 ? (
-          <div
-            role="note"
-            aria-label="Pages that could not be audited"
-            className="mt-4 rounded-xl border border-warning/30 bg-warning-bg p-4"
-          >
-            <p className="text-sm font-semibold text-warning">
-              {failedPages.length} of {totalPages} pages could not be audited —
-              scores reflect the pages that completed.
-            </p>
-            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-              {failedPages.slice(0, 4).map((page) => (
-                <li key={page.url} className="break-all">
-                  <span className="font-medium">{page.url}</span>
-                  {page.error ? ` — ${page.error}` : ""}
-                </li>
-              ))}
-              {failedPages.length > 4 ? (
-                <li>…and {failedPages.length - 4} more.</li>
-              ) : null}
-            </ul>
-          </div>
-        ) : null}
 
         <OverviewSummary audit={audit} />
       </section>
@@ -393,22 +249,15 @@ export default function ResultsPage() {
           <p className="text-xs text-muted-foreground">
             Lab metrics from Google PageSpeed Insights
           </p>
-          {isSinglePage &&
-          audit.pageSpeedScore === -1 &&
-          audit.pageSpeedError ? (
+          {audit.pageSpeedScore >= 0 ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Speed score: {audit.pageSpeedScore}/100
+            </p>
+          ) : (
             <p className="mt-1 text-xs text-muted-foreground">
               Speed not measured on the server — {audit.pageSpeedError}.
             </p>
-          ) : null}
-          {!isSinglePage &&
-          auditedPages.length > 0 &&
-          speedMeasuredPages < auditedPages.length ? (
-            <p className="mt-1 text-xs text-muted-foreground">
-              Speed measured on {speedMeasuredPages} of {auditedPages.length}{" "}
-              {auditedPages.length === 1 ? "page" : "pages"} — the remaining
-              PageSpeed calls were skipped as the server time budget ran out.
-            </p>
-          ) : null}
+          )}
         </div>
         <div className="mt-5 grid w-full gap-8 border-y border-border py-6 lg:grid-cols-[auto_1fr] lg:items-center">
           <div className="flex items-center justify-center lg:pr-4">
@@ -421,64 +270,86 @@ export default function ResultsPage() {
           <SpeedChart metrics={audit.psiMetrics} />
         </div>
       </section>
+    </div>
+  );
+}
 
-      {!isSinglePage && allPages.length > 0 ? (
-        <section aria-labelledby="pages-heading">
+function OverviewSummary({ audit }: { audit: AuditResult }) {
+  const passed = audit.checks.filter((c) => c.status === "pass").length;
+  const failed = audit.checks.filter((c) => c.status === "fail").length;
+  const partial = audit.checks.filter((c) => c.status === "partial").length;
+  const tone = scoreTone(audit.overallScore);
+  const attentionCount = failed + partial;
+
+  return (
+    <div className="mt-6 grid w-full items-center gap-8 border-y border-border/70 py-8 lg:grid-cols-12">
+      <div className="flex flex-col items-center gap-3 lg:col-span-4 lg:border-r lg:border-border/70 lg:pr-8">
+        <ScoreGauge value={audit.overallScore} label="Overall SEO" />
+        <p className="max-w-[16rem] text-center text-sm text-muted-foreground">
+          {OVERALL_VERDICT[tone]}
+        </p>
+      </div>
+
+      <div className="flex flex-col justify-between gap-6 lg:col-span-8">
+        <dl className="grid grid-cols-1 gap-6 sm:grid-cols-3">
           <div>
-            <h2
-              id="pages-heading"
-              className="text-lg font-semibold tracking-tight text-foreground"
-            >
-              Pages audited — {auditedPages.length} of {totalPages}
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Every discovered page with its per-page result — speed measured on{" "}
-              {speedMeasuredPages} of {auditedPages.length}.
-            </p>
+            <dt className="text-xs font-medium text-muted-foreground">
+              Checks passed
+            </dt>
+            <dd className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
+              {passed}{" "}
+              <span className="text-sm font-normal text-muted-foreground">
+                / {audit.checks.length}
+              </span>
+            </dd>
           </div>
-          <div className="mt-4 overflow-x-auto border-y border-border">
-            <table className="w-full min-w-[38rem] border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                  <th scope="col" className="py-2.5 pr-4 font-medium">
-                    Page
-                  </th>
-                  <th scope="col" className="py-2.5 pr-4 font-medium">
-                    Overall
-                  </th>
-                  <th scope="col" className="py-2.5 pr-4 font-medium">
-                    Speed
-                  </th>
-                  <th scope="col" className="py-2.5 font-medium">
-                    Note
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {allPages.map((page) => (
-                  <tr
-                    key={page.url}
-                    className="border-b border-border/60 transition-colors hover:bg-muted/40 last:border-0"
-                  >
-                    <td className="py-3 pr-4 font-medium break-all text-foreground">
-                      {page.url}
-                    </td>
-                    <td className="py-3 pr-4 tabular-nums text-foreground">
-                      {page.overallScore >= 0 ? page.overallScore : "—"}
-                    </td>
-                    <td className="py-3 pr-4 tabular-nums text-foreground">
-                      {page.pageSpeedScore >= 0 ? page.pageSpeedScore : "N/A"}
-                    </td>
-                    <td className="py-3 text-muted-foreground">
-                      {pageStatusNote(page)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div>
+            <dt className="text-xs font-medium text-muted-foreground">
+              Speed score
+            </dt>
+            <dd className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
+              {audit.pageSpeedScore >= 0 ? (
+                <>
+                  {audit.pageSpeedScore}{" "}
+                  <span className="text-sm font-normal text-muted-foreground">
+                    / 100
+                  </span>
+                </>
+              ) : (
+                <span className="text-base font-medium text-muted-foreground">
+                  N/A
+                </span>
+              )}
+            </dd>
           </div>
-        </section>
-      ) : null}
+          <div>
+            <dt className="text-xs font-medium text-muted-foreground">
+              Needs attention
+            </dt>
+            <dd
+              className={cn(
+                "mt-1 text-2xl font-semibold tabular-nums",
+                attentionCount > 0 ? "text-danger" : "text-foreground",
+              )}>
+              {attentionCount}
+            </dd>
+          </div>
+        </dl>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
+          <p className="text-sm text-muted-foreground">
+            Want a plain-language breakdown and prioritized fix list?
+          </p>
+          <Link
+            href="/results/ai-summary"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/30"
+          >
+            <Sparkles aria-hidden="true" className="size-4" />
+            Open AI Summary
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

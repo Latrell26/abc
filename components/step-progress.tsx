@@ -11,27 +11,15 @@ import {
 } from "@/lib/audit-storage";
 
 const STEP_DURATION_MS = 1200;
-const SUB_MESSAGE_INTERVAL_S = 3;
-const TIP_INTERVAL_S = 6;
 
 /** Stage descriptors — what the pipeline is actually doing, not promises. */
 const SUB_MESSAGES: Record<number, string[]> = {
   0: [
-    "Discovering pages in your sitemap…",
-    "Reading robots.txt…",
-    "Fetching page HTML…",
+    "Auditing your page…",
+    "Running technical checks…",
+    "Fetching speed score…",
   ],
   1: [
-    "Checking title tags…",
-    "Auditing heading structure…",
-    "Reviewing image alt text…",
-  ],
-  2: [
-    "Contacting PageSpeed Insights…",
-    "Measuring Core Web Vitals…",
-    "Scoring mobile performance…",
-  ],
-  3: [
     "Compiling findings…",
     "Ranking fixes by impact…",
     "Preparing your report…",
@@ -52,7 +40,7 @@ const TIPS = [
   "One <h1> per page helps search engines understand your main topic.",
   "Descriptive image alt text helps both screen readers and image search.",
   "A self-referencing canonical tag protects you from duplicate-content issues.",
-  "Google rates Largest Contentful Paint under 2.5 seconds as “good”.",
+  "Google rates Largest Contentful Paint under 2.5 seconds as good.",
 ];
 
 function formatElapsed(totalSeconds: number): string {
@@ -74,14 +62,11 @@ export function StepProgress({
   const [auditFinished, setAuditFinished] = useState<boolean>(() => !domain);
   const redirectedRef = useRef(false);
 
-// Kick off the real audit the moment the loading screen mounts.
-  // The visual steps keep animating on timers so the user sees
-  // progress; the redirect waits for BOTH the animation and the API.
+  // Kick off the real audit the moment the loading screen mounts.
   useEffect(() => {
     if (!domain || domain.trim() === "") {
       return;
     }
-    // Basic URL format validation before calling API
     const URL_PATTERN = /^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(:\d{1,5})?(\/\S*)?$/i;
     const trimmedDomain = domain.trim();
     if (!URL_PATTERN.test(trimmedDomain)) {
@@ -90,7 +75,6 @@ export function StepProgress({
       setTimeout(() => setAuditFinished(true), 0);
       return;
     }
-    // Narrowed to string so the async closure below type-checks.
     const targetDomain: string = trimmedDomain;
     let cancelled = false;
 
@@ -109,8 +93,6 @@ export function StepProgress({
         if (!data.success) throw new Error("Audit returned an error");
         if (!cancelled) saveAuditResult(mapApiResponseToAuditResult(data));
       } catch (err) {
-        // Preserve the actual cause (HTTP status, timeout, network error)
-        // so the results page can explain the failure instead of guessing.
         const reason =
           err instanceof Error ? err.message : "Audit request failed";
         if (!cancelled) saveAuditResult(failureAuditResult(targetDomain, reason));
@@ -143,9 +125,7 @@ export function StepProgress({
     return () => clearInterval(timer);
   }, []);
 
-  // Redirect once the animation AND the audit are both done. Because
-  // auditFinished is state, this re-runs the moment the API resolves —
-  // no polling needed.
+  // Redirect once the animation AND the audit are both done.
   useEffect(() => {
     if (completed >= steps.length && auditFinished && !redirectedRef.current) {
       redirectedRef.current = true;
@@ -174,10 +154,10 @@ export function StepProgress({
       : (SUB_MESSAGES[completed] ?? []);
   const subMessage =
     messagePool.length > 0
-      ? messagePool[Math.floor(tick / SUB_MESSAGE_INTERVAL_S) % messagePool.length]
+      ? messagePool[Math.floor(tick / 3) % messagePool.length]
       : null;
 
-  const tip = TIPS[Math.floor(tick / TIP_INTERVAL_S) % TIPS.length];
+  const tip = TIPS[Math.floor(tick / 6) % TIPS.length];
 
   return (
     <div className="w-full max-w-xl">
@@ -251,14 +231,15 @@ export function StepProgress({
               <div className="flex items-center gap-3">
                 <span
                   aria-hidden="true"
-                  className={[
-                    "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-200",
-                    isStepDone
-                      ? "bg-success-bg text-success"
-                      : isActive
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted text-muted-foreground",
-                  ].join(" ")}
+                  className={
+                    [
+                      "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-200",
+                      isStepDone
+                        ? "bg-success-bg text-success"
+                        : isActive
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-muted text-muted-foreground",
+                    ].join(" ")}
                 >
                   {isStepDone ? (
                     <Check className="size-3.5" />
@@ -269,12 +250,13 @@ export function StepProgress({
                   )}
                 </span>
                 <span
-                  className={[
-                    "text-sm font-medium transition-colors duration-200",
-                    isActive
-                      ? "text-foreground"
-                      : "text-muted-foreground",
-                  ].join(" ")}
+                  className={
+                    [
+                      "text-sm font-medium transition-colors duration-200",
+                      isActive
+                        ? "text-foreground"
+                        : "text-muted-foreground",
+                    ].join(" ")}
                 >
                   {step}
                 </span>

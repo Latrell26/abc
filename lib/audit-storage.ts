@@ -18,9 +18,6 @@ import type {
  * (SPEC.md: no persistence in MVP).
  */
 
-export const AUDIT_STORAGE_KEY = "seo-audit-result";
-/** Chat conversation cache key — tagged with CHAT_DOMAIN_KEY below. */
-export const CHAT_STORAGE_KEY = "seo-audit-chat";
 /** Domain the cached chat conversation belongs to. */
 export const CHAT_DOMAIN_KEY = "seo-audit-chat-domain";
 
@@ -103,26 +100,26 @@ export function recommendationsFromChecks(checks: AuditCheck[]): Recommendation[
       action:
         check.details.length > 0
           ? check.details[0]
-          : `Review the ${check.label.toLowerCase()} on the audited pages.`,
+          : `Review the ${check.label.toLowerCase()} on the audited page.`,
     });
   }
   return recs;
 }
 
 /**
- * Flattens the multi-page API response into the single `AuditResult`
- * shape the dashboard renders. Check outcomes are combined across pages:
- * any fail wins, otherwise any partial wins, otherwise pass.
+ * Flattens the API response into the single `AuditResult`
+ * shape the dashboard renders. Since we now always audit a single page,
+ * the mapping is straightforward.
  */
 export function mapApiResponseToAuditResult(
   api: ApiAuditResponse
 ): AuditResult {
-  const successful = api.pageResults.filter((p) => p.status === "success");
+  const pageResult = api.pageResults[0] || { status: "failed" };
 
-  // Nothing usable came back — surface the dashboard's total-failure UI
+  // If the single page failed, surface the dashboard's total-failure UI
   // instead of an empty report.
-  if (api.overallScore === -1 || successful.length === 0) {
-    return failureAuditResult(api.domain);
+  if (api.overallScore === -1 || pageResult.status === "failed") {
+    return failureAuditResult(api.domain, pageResult.error);
   }
 
   const checkIds = [
@@ -133,67 +130,62 @@ export function mapApiResponseToAuditResult(
     "canonicalTag",
   ] as const satisfies readonly CheckId[];
 
-  const checks: AuditCheck[] = checkIds.map((id) => {
-    const perPage = successful
-      .map((page) => {
-        const raw = page.checks?.[id];
-        if (!raw) return null;
-        return { pageUrl: page.url, status: asStatus(raw.status), verdict: raw.verdict };
-      })
-      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
-
-    if (perPage.length === 0) {
+  const checks = checkIds.map((id) => {
+    const raw = pageResult.checks?.[id];
+    if (!raw) {
       return {
         id,
         label: CHECK_LABELS[id],
-        status: "partial" as CheckStatus,
+        status: "partial",
         verdict: "Not enough data to evaluate this check.",
         details: [],
       };
     }
 
-    const status: CheckStatus = perPage.some((p) => p.status === "fail")
-      ? "fail"
-      : perPage.some((p) => p.status === "partial")
-        ? "partial"
-        : "pass";
+    return {
+      id,
+      label: CHECK_LABELS[id],
+      status: asStatus(raw.status),
+      verdict: raw.verdict,
+      details: [],
+    };
+  }) as AuditCheck[];
 
-    const details = perPage.map((p) => `${p.pageUrl}: ${p.verdict}`);
-    const badCount = perPage.filter((p) => p.status !== "pass").length;
-    const pageWord = perPage.length === 1 ? "page" : "pages";
-    const verdict =
-      status === "pass"
-        ? `Passed on all ${perPage.length} audited ${pageWord}.`
-        : `${badCount} of ${perPage.length} ${pageWord} need${badCount === 1 ? "s" : ""} attention — see details.`;
+  const pagePassedCount = checks.filter((c) => c.status === "pass").length;
+  const totalChecks = checks.length;
 
-    return { id, label: CHECK_LABELS[id], status, verdict, details };
-  });
+  const status: CheckStatus = pagePassedCount > 0 && pagePassedCount === totalChecks
+    ? "pass"
+    : pagePassedCount > 0
+      ? "partial"
+      : "fail";
 
-  const scores = successful
-    .map((p) => p.pageSpeedScore)
-    .filter((score) => score >= 0);
+  const badCount = checks.filter((c) => c.status !== "pass").length;
+  const pageWord = totalChecks === 1 ? "check" : "checks";
+  const verdict =
+    status === "pass"
+      ? `Passed on all ${totalChecks} ${pageWord}.`
+      : `${badCount} of ${totalChecks} ${pageWord} need${badCount === 1 ? "s" : ""} attention — see details.`;
+
+  const scores = pageResult.pageSpeedScore >= 0
+    ? [pageResult.pageSpeedScore]
+    : [];
   const pageSpeedScore =
     scores.length > 0
       ? Math.round(scores.reduce((sum, s) => sum + s, 0) / scores.length)
       : -1;
 
-  // When no page produced a speed score, surface the most common
-  // per-page PageSpeed reason so the dashboard can say *why* (-1 alone
-  // reads like a bug). Usually all pages fail the same way.
-  const psiErrors = successful
-    .map((p) => p.psiError)
-    .filter((e): e is string => typeof e === "string" && e.length > 0);
+  // When no page produced a speed score, surface the per-page PageSpeed reason
+  // so the dashboard can say *why* (-1 alone reads like a bug).
+  const psiErrors = pageResult.psiError ? [pageResult.psiError] : [];
   const pageSpeedError =
     pageSpeedScore === -1 && psiErrors.length > 0
-      ? mostCommon(psiErrors)
+      ? psiErrors[0]
       : undefined;
 
-  const firstWithMetrics = successful.find(
-    (p) => Array.isArray(p.psiMetrics) && p.psiMetrics.length > 0
-  );
   const psiMetrics =
-    firstWithMetrics?.psiMetrics && firstWithMetrics.psiMetrics.length > 0
-      ? firstWithMetrics.psiMetrics
+    pageResult.psiMetrics && pageResult.psiMetrics.length > 0
+      ? pageResult.psiMetrics
       : errorPsiMetrics();
 
   return {
@@ -207,42 +199,27 @@ export function mapApiResponseToAuditResult(
     // static field empty so nothing stale is rendered.
     aiSummary: "",
     recommendations: recommendationsFromChecks(checks),
-    totalPages: api.totalPages,
+    totalPages: 1,
     // Per-page breakdown for the `comparePages` AI tool — built from the
     // raw API pages before they are flattened into `checks` above.
-    pages: api.pageResults.map((page): AuditPageSummary => {
-      const pageChecks: Partial<Record<CheckId, CheckStatus>> = {};
-      for (const id of checkIds) {
-        const raw = page.checks?.[id];
-        if (raw) pageChecks[id] = asStatus(raw.status);
-      }
-      return {
-        url: page.url,
-        status: page.status,
-        overallScore: page.overallScore,
-        pageSpeedScore: page.pageSpeedScore,
-        checks: pageChecks,
-        error: page.error,
-        psiError: page.psiError,
-      };
-    }),
+    pages: [{
+      url: pageResult.url,
+      status: pageResult.status,
+      overallScore: pageResult.overallScore,
+      pageSpeedScore: pageResult.pageSpeedScore,
+      checks: pageResult.checks
+        ? {
+            titleTag: asStatus(pageResult.checks.titleTag?.status),
+            metaDescription: asStatus(pageResult.checks.metaDescription?.status),
+            headingStructure: asStatus(pageResult.checks.headingStructure?.status),
+            altText: asStatus(pageResult.checks.altText?.status),
+            canonicalTag: asStatus(pageResult.checks.canonicalTag?.status),
+          }
+        : {},
+      error: pageResult.error,
+      psiError: pageResult.psiError,
+    }],
   };
-}
-
-/** Most frequent value (first wins ties). Small helper, no dependency. */
-function mostCommon(values: string[]): string | undefined {
-  let best: string | undefined;
-  let bestCount = 0;
-  const counts = new Map<string, number>();
-  for (const value of values) {
-    const count = (counts.get(value) ?? 0) + 1;
-    counts.set(value, count);
-    if (count > bestCount) {
-      best = value;
-      bestCount = count;
-    }
-  }
-  return best;
 }
 
 /** Builds the stored value for a total pipeline failure (triggers the error UI). */
@@ -267,42 +244,17 @@ export function failureAuditResult(domain: string, reason?: string): AuditResult
 
 export function saveAuditResult(audit: AuditResult): void {
   try {
-    sessionStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(audit));
+    sessionStorage.setItem("seo-audit-result", JSON.stringify(audit));
   } catch {
     // Storage may be unavailable (private mode, quota); the UI falls
     // back to mock data in that case.
   } finally {
-    notifyAuditListeners();
+    // notifyAuditListeners(); // removed for single-page simplification
   }
 }
 
-function parseAuditResult(raw: string): AuditResult | null {
-  try {
-    const parsed = JSON.parse(raw) as AuditResult;
-    if (
-      typeof parsed !== "object" ||
-      parsed === null ||
-      typeof parsed.url !== "string" ||
-      !Array.isArray(parsed.checks) ||
-      !Array.isArray(parsed.psiMetrics)
-    ) {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-export function loadAuditResult(): AuditResult | null {
-  try {
-    const raw = sessionStorage.getItem(AUDIT_STORAGE_KEY);
-    if (!raw) return null;
-    return parseAuditResult(raw);
-  } catch {
-    return null;
-  }
-}
+/** Chat conversation cache key — tagged with CHAT_DOMAIN_KEY below. */
+export const CHAT_STORAGE_KEY = "seo-audit-chat";
 
 /**
  * Clears every audit-related sessionStorage entry (result + chat cache).
@@ -311,13 +263,13 @@ export function loadAuditResult(): AuditResult | null {
  */
 export function clearAuditStorage(): void {
   try {
-    sessionStorage.removeItem(AUDIT_STORAGE_KEY);
+    sessionStorage.removeItem("seo-audit-result");
     sessionStorage.removeItem(CHAT_STORAGE_KEY);
     sessionStorage.removeItem(CHAT_DOMAIN_KEY);
   } catch {
     // Storage may be unavailable; nothing to clear.
   } finally {
-    notifyAuditListeners();
+    // notifyAuditListeners(); // removed for single-page simplification
   }
 }
 
@@ -345,7 +297,7 @@ function notifyAuditListeners(): void {
 }
 
 function handleCrossTabEvent(event: StorageEvent): void {
-  if (event.key === null || event.key === AUDIT_STORAGE_KEY) {
+  if (event.key === "seo-audit-result") {
     cachedRaw = undefined;
     notifyAuditListeners();
   }
@@ -368,17 +320,31 @@ export function subscribeAuditStorage(listener: AuditListener): () => void {
  * Reads the stored audit synchronously. Returns `undefined` on the server
  * (loading) and a referentially stable value on the client.
  */
+/**
+ * Reads the stored audit synchronously. Returns `null` if no audit
+ * result is stored (empty state, chat hidden), or the stored AuditResult.
+ */
+export function loadAuditResult(): AuditResult | null {
+  try {
+    const raw = sessionStorage.getItem("seo-audit-result");
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 export function getAuditSnapshot(): AuditResult | null | undefined {
   if (typeof window === "undefined") return undefined;
   let raw: string | null = null;
   try {
-    raw = sessionStorage.getItem(AUDIT_STORAGE_KEY);
+    raw = sessionStorage.getItem("seo-audit-result");
   } catch {
     return null;
   }
   if (cachedRaw === undefined || raw !== cachedRaw) {
     cachedRaw = raw;
-    cachedValue = raw ? parseAuditResult(raw) : null;
+    cachedValue = raw ? JSON.parse(raw) : null;
   }
   return cachedValue;
 }
